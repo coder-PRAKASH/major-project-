@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name">SilentSpeak</string>
+    <string name="tagline">Giving voice to silent hands</string>
+    <string name="use_gesture">Use Gesture</string>
+    <string name="record_gesture">Record Gesture</string>
+    <string name="view_gestures">View Gestures</string>
+    <string name="show_hand">Show your hand to the camera</string>
+    <string name="hold_steady">Hold gesture steady…</string>
+    <string name="speak">Speak</string>
+    <string name="clear">Clear</string>
+    <string name="start_recording">Start Recording</string>
+    <string name="gesture_saved">Gesture saved!</string>
+    <string name="no_gestures">No gestures recorded yet</string>
+    <string name="history">History</string>
+    <string name="confidence">Confidence: %1$d%%</string>
+    <string name="no_hand">Show your hand to the camera</string>
+</resources>

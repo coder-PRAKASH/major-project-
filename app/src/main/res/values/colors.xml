@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg">#080C18</color>
+    <color name="surface">#0F1628</color>
+    <color name="surface2">#161E35</color>
+    <color name="surface3">#1E2844</color>
+    <color name="accent">#00F5C4</color>
+    <color name="accent_dark">#00C49A</color>
+    <color name="blue">#5B8DEF</color>
+    <color name="red">#FF6B6B</color>
+    <color name="amber">#FFB547</color>
+    <color name="text_primary">#F0F4FF</color>
+    <color name="text_secondary">#8B95B0</color>
+    <color name="text_hint">#3D4B6B</color>
+</resources>
