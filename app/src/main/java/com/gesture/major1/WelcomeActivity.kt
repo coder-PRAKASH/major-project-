@@ -36,21 +36,23 @@ class WelcomeActivity : AppCompatActivity() {
         }
 
         binding.cardViewGestures.setOnClickListener {
-            startActivity(Intent(this, ViewGesturesActivity::class.java))
+            startActivity(Intent(this, CommunityActivity::class.java))
         }
 
         binding.btnHistory.setOnClickListener {
             startActivity(Intent(this, HistoryActivity::class.java))
         }
-
-        binding.btnEmergency.setOnClickListener {
-            Toast.makeText(
-                this,
-                "🚨 Hold FIST gesture for 2 seconds to trigger emergency alert",
-                Toast.LENGTH_LONG
-            ).show()
+        binding.btnSettings.setOnClickListener {
+            startActivity(Intent(this, SettingsActivity::class.java))
         }
+
+
+            binding.btnEmergency.setOnClickListener {
+                showEmergencyInfo()
+            }
+
     }
+
 
     private fun animateCards() {
         val views = listOf(
@@ -81,7 +83,58 @@ class WelcomeActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         gestureRepository.loadAllGestures()
-        val count = gestureRepository.getGestureCount()
-        binding.tvGestureCount.text = "$count"
+        val total = gestureRepository.getGestureCount()
+        val isl = gestureRepository.getISLCount()
+        val personal = gestureRepository.getPersonalCount()
+        binding.tvGestureCount.text = "$total"
+
+        // Update subtitle if it exists
+        if (personal > 0) {
+            Toast.makeText(
+                this,
+                "$isl ISL + $personal Personal gestures loaded",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
     }
+    private fun showEmergencyInfo() {
+        val prefs = SettingsActivity.getPrefs(this)
+        val number = prefs.getString(
+            SettingsActivity.KEY_EMERGENCY_NUMBER, ""
+        ) ?: ""
+
+        if (number.isEmpty()) {
+            android.app.AlertDialog.Builder(this)
+                .setTitle("🚨 Emergency Alert")
+                .setMessage(
+                    "No emergency contact saved yet!\n\n" +
+                            "Go to Settings and add an emergency " +
+                            "phone number.\n\n" +
+                            "When set up — hold the FIST gesture " +
+                            "for 2 seconds in the camera screen " +
+                            "to send an emergency SMS with your location."
+                )
+                .setPositiveButton("Go to Settings") { _, _ ->
+                    startActivity(
+                        android.content.Intent(
+                            this, SettingsActivity::class.java
+                        )
+                    )
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
+        } else {
+            android.app.AlertDialog.Builder(this)
+                .setTitle("🚨 Emergency Alert")
+                .setMessage(
+                    "Emergency contact: $number\n\n" +
+                            "Hold the FIST gesture (closed hand) " +
+                            "for 2 seconds in the camera screen " +
+                            "to send an emergency SMS with your location."
+                )
+                .setPositiveButton("OK", null)
+                .show()
+        }
+    }
+
 }

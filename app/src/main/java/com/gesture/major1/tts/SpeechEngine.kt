@@ -34,6 +34,11 @@ class SpeechEngine(context: Context) : TextToSpeech.OnInitListener {
             pendingText = text
         }
     }
+    fun setSpeechRate(rate: Float) {
+        if (isReady) {
+            tts.setSpeechRate(rate)
+        }
+    }
 
     fun shutdown() {
         tts.stop()

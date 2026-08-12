@@ -30,24 +30,50 @@ class ViewGesturesActivity : AppCompatActivity() {
 
         binding.btnBack.setOnClickListener { finish() }
 
-        adapter = GestureAdapter(gestureRepository.getAllGestures().toMutableList()) { gesture ->
-            AlertDialog.Builder(this)
-                .setTitle("Delete Gesture")
-                .setMessage("Delete '${gesture.label}'?")
-                .setPositiveButton("Delete") { _, _ ->
-                    gestureRepository.deleteGesture(gesture.label)
-                    gestureRepository.loadAllGestures()
-                    adapter.updateList(gestureRepository.getAllGestures())
-                    Toast.makeText(this, "Deleted ${gesture.label}", Toast.LENGTH_SHORT).show()
-                }
-                .setNegativeButton("Cancel", null)
-                .show()
+        setupRecyclerView()
+        updateEmptyState()
+    }
+
+    private fun setupRecyclerView() {
+        val allGestures = gestureRepository.getAllGestures()
+
+        adapter = GestureAdapter(
+            allGestures.toMutableList()
+        ) { gesture ->
+            // Only allow delete for personal gestures
+            if (gesture.source == "personal") {
+                AlertDialog.Builder(this)
+                    .setTitle("Delete Gesture")
+                    .setMessage(
+                        "Delete '${gesture.label}'?\n" +
+                                "This cannot be undone."
+                    )
+                    .setPositiveButton("Delete") { _, _ ->
+                        gestureRepository.deleteGesture(gesture.label)
+                        gestureRepository.loadAllGestures()
+                        adapter.updateList(
+                            gestureRepository.getAllGestures()
+                        )
+                        updateEmptyState()
+                        Toast.makeText(
+                            this,
+                            "Deleted ${gesture.label}",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                    .setNegativeButton("Cancel", null)
+                    .show()
+            } else {
+                Toast.makeText(
+                    this,
+                    "ISL default gestures cannot be deleted",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
         }
 
         binding.rvGestures.layoutManager = LinearLayoutManager(this)
         binding.rvGestures.adapter = adapter
-
-        updateEmptyState()
     }
 
     private fun updateEmptyState() {
@@ -59,6 +85,13 @@ class ViewGesturesActivity : AppCompatActivity() {
             binding.rvGestures.visibility = View.VISIBLE
         }
     }
+
+    override fun onResume() {
+        super.onResume()
+        gestureRepository.loadAllGestures()
+        adapter.updateList(gestureRepository.getAllGestures())
+        updateEmptyState()
+    }
 }
 
 class GestureAdapter(
@@ -68,12 +101,16 @@ class GestureAdapter(
 
     class ViewHolder(view: View) : RecyclerView.ViewHolder(view) {
         val tvLabel: TextView = view.findViewById(R.id.tvGestureLabel)
+        val tvName: TextView = view.findViewById(R.id.tvGestureName)
         val tvSamples: TextView = view.findViewById(R.id.tvSampleCount)
         val tvSource: TextView = view.findViewById(R.id.tvSource)
         val btnDelete: TextView = view.findViewById(R.id.btnDelete)
     }
 
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
+    override fun onCreateViewHolder(
+        parent: ViewGroup,
+        viewType: Int
+    ): ViewHolder {
         val view = LayoutInflater.from(parent.context)
             .inflate(R.layout.item_gesture, parent, false)
         return ViewHolder(view)
@@ -81,9 +118,38 @@ class GestureAdapter(
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
         val gesture = gestures[position]
-        holder.tvLabel.text = gesture.label
+
+        holder.tvLabel.text = gesture.label.take(4)
+        holder.tvName.text = gesture.label
         holder.tvSamples.text = "${gesture.samples.size} samples"
-        holder.tvSource.text = gesture.source.uppercase()
+
+        holder.tvSource.text = when (gesture.source) {
+            "personal"    -> "PERSONAL"
+            "isl_default" -> "ISL DEFAULT"
+            "community"   -> "COMMUNITY"
+            else          -> gesture.source.uppercase()
+        }
+
+        holder.tvSource.setTextColor(
+            when (gesture.source) {
+                "personal"    ->
+                    android.graphics.Color.parseColor("#00F5C4")
+                "isl_default" ->
+                    android.graphics.Color.parseColor("#FFB547")
+                "community"   ->
+                    android.graphics.Color.parseColor("#5B8DEF")
+                else ->
+                    android.graphics.Color.parseColor("#8B95B0")
+            }
+        )
+
+        // Show delete only for personal gestures
+        holder.btnDelete.visibility = if (gesture.source == "personal") {
+            View.VISIBLE
+        } else {
+            View.GONE
+        }
+
         holder.btnDelete.setOnClickListener { onDelete(gesture) }
     }
 
