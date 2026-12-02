@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import android.os.Bundle
 import android.widget.SeekBar
 import android.widget.Toast
+import android.widget.ArrayAdapter
 import androidx.appcompat.app.AppCompatActivity
 import com.gesture.major1.databinding.ActivitySettingsBinding
 
@@ -20,6 +21,8 @@ class SettingsActivity : AppCompatActivity() {
         const val KEY_CONFIDENCE = "confidence_threshold"
         const val KEY_PERSONAL_ENABLED = "personal_enabled"
         const val KEY_ISL_ENABLED = "isl_enabled"
+        const val KEY_LANGUAGE = "language"
+        private val LANGUAGE_CODES = listOf(LanguageManager.ENGLISH, LanguageManager.HINDI, LanguageManager.KANNADA, LanguageManager.TELUGU)
 
         // Helper to get prefs from anywhere
         fun getPrefs(context: Context): SharedPreferences {
@@ -31,8 +34,15 @@ class SettingsActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivitySettingsBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        LanguageManager.localizeTree(this, binding.root)
 
         prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+        // Language selector
+        val languageDisplay = listOf("English", "हिन्दी", "ಕನ್ನಡ", "తెలుగు")
+        val languageAdapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, languageDisplay)
+        languageAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        binding.spinnerLanguage.adapter = languageAdapter
 
         // Load saved values
         loadSettings()
@@ -64,6 +74,11 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private fun loadSettings() {
+        // Language
+        val savedLanguage = prefs.getString(KEY_LANGUAGE, LanguageManager.ENGLISH) ?: LanguageManager.ENGLISH
+        val languageIndex = listOf(LanguageManager.ENGLISH, LanguageManager.HINDI, LanguageManager.KANNADA, LanguageManager.TELUGU).indexOf(savedLanguage).coerceAtLeast(0)
+        binding.spinnerLanguage.setSelection(languageIndex)
+
         // Emergency number
         binding.etEmergencyNumber.setText(
             prefs.getString(KEY_EMERGENCY_NUMBER, "")
@@ -89,12 +104,13 @@ class SettingsActivity : AppCompatActivity() {
         val number = binding.etEmergencyNumber.text.toString().trim()
 
         if (number.isNotEmpty() && number.length < 10) {
-            Toast.makeText(this, "Please enter a valid phone number", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, LanguageManager.translated(this, "Please enter a valid phone number"), Toast.LENGTH_SHORT).show()
             return
         }
 
         prefs.edit().apply {
             putString(KEY_EMERGENCY_NUMBER, number)
+            putString(KEY_LANGUAGE, LANGUAGE_CODES.getOrElse(binding.spinnerLanguage.selectedItemPosition) { LanguageManager.ENGLISH })
             putInt(KEY_TTS_SPEED, binding.seekTtsSpeed.progress)
             putInt(KEY_CONFIDENCE, binding.seekConfidence.progress)
             putBoolean(KEY_PERSONAL_ENABLED, binding.switchPersonal.isChecked)
@@ -102,7 +118,7 @@ class SettingsActivity : AppCompatActivity() {
             apply()
         }
 
-        Toast.makeText(this, "Settings saved!", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, LanguageManager.translated(this, "Settings saved!"), Toast.LENGTH_SHORT).show()
         finish()
     }
 }

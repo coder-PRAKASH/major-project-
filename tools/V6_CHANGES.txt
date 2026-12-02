@@ -1,0 +1,12 @@
+SilentSpeak v6 recognition upgrade
+
+1. Weighted KNN with K=9 instead of plain K=5 voting.
+2. Confidence based on weighted evidence.
+3. Ambiguity margin check to reject close competing classes.
+4. 7-frame temporal smoothing; 5 matching frames required before stable output.
+5. Hold-to-Confirm reduced to 32 stable frames (~1 second at 30 FPS).
+6. Camera status now reports trained gesture classes separately from catalog classes.
+7. Dataset builder now fails instead of silently producing an empty/invalid A-Z/1-9 asset.
+
+Important:
+The static A-Z/0-9 catalog is NOT training data. Run tools/BUILD_ISL_DATASET.bat so app/src/main/assets/isl_alphabet_numbers.json contains real landmark samples before testing the alphabet.

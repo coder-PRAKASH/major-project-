@@ -5,6 +5,10 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import androidx.appcompat.app.AppCompatActivity
 import com.gesture.major1.databinding.ActivityWelcomeBinding
 import com.gesture.major1.ml.GestureRepository
@@ -18,6 +22,7 @@ class WelcomeActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityWelcomeBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        LanguageManager.localizeTree(this, binding.root)
 
         gestureRepository = GestureRepository(this)
         gestureRepository.loadAllGestures()
@@ -48,7 +53,7 @@ class WelcomeActivity : AppCompatActivity() {
 
 
             binding.btnEmergency.setOnClickListener {
-                showEmergencyInfo()
+                triggerSosFromHome()
             }
 
     }
@@ -82,6 +87,7 @@ class WelcomeActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        LanguageManager.localizeTree(this, binding.root)
         gestureRepository.loadAllGestures()
         val total = gestureRepository.getGestureCount()
         val isl = gestureRepository.getISLCount()
@@ -92,48 +98,47 @@ class WelcomeActivity : AppCompatActivity() {
         if (personal > 0) {
             Toast.makeText(
                 this,
-                "$isl ISL + $personal Personal gestures loaded",
+                "$isl ISL + $personal " + LanguageManager.translated(this, "Personal Gestures") + " " + LanguageManager.translated(this, "gestures") + " " + LanguageManager.translated(this, "loaded"),
                 Toast.LENGTH_SHORT
             ).show()
         }
     }
-    private fun showEmergencyInfo() {
+    private fun triggerSosFromHome() {
         val prefs = SettingsActivity.getPrefs(this)
-        val number = prefs.getString(
-            SettingsActivity.KEY_EMERGENCY_NUMBER, ""
-        ) ?: ""
+        val number = prefs.getString(SettingsActivity.KEY_EMERGENCY_NUMBER, "") ?: ""
+        if (number.isBlank()) {
+            android.app.AlertDialog.Builder(this)
+                .setTitle("🚨 " + LanguageManager.translated(this, "SOS not configured"))
+                .setMessage(LanguageManager.translated(this, "Add an emergency phone number in Settings first. The SOS button sends an SMS with the current/last known location."))
+                .setPositiveButton(LanguageManager.translated(this, "Settings")) { _, _ -> startActivity(Intent(this, SettingsActivity::class.java)) }
+                .setNegativeButton(LanguageManager.translated(this, "Cancel"), null).show()
+            return
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("🚨 " + LanguageManager.translated(this, "Send SOS?"))
+            .setMessage(LanguageManager.translated(this, "Send an emergency SMS with your current/last known location") + " $number?")
+            .setNegativeButton(LanguageManager.translated(this, "Cancel"), null)
+            .setPositiveButton(LanguageManager.translated(this, "SEND SOS")) { _, _ -> requestSosPermissionsAndSend() }
+            .show()
+    }
 
-        if (number.isEmpty()) {
-            android.app.AlertDialog.Builder(this)
-                .setTitle("🚨 Emergency Alert")
-                .setMessage(
-                    "No emergency contact saved yet!\n\n" +
-                            "Go to Settings and add an emergency " +
-                            "phone number.\n\n" +
-                            "When set up — hold the FIST gesture " +
-                            "for 2 seconds in the camera screen " +
-                            "to send an emergency SMS with your location."
-                )
-                .setPositiveButton("Go to Settings") { _, _ ->
-                    startActivity(
-                        android.content.Intent(
-                            this, SettingsActivity::class.java
-                        )
-                    )
-                }
-                .setNegativeButton("Cancel", null)
-                .show()
+    private fun requestSosPermissionsAndSend() {
+        val needed = mutableListOf<String>()
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) needed.add(Manifest.permission.SEND_SMS)
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) needed.add(Manifest.permission.ACCESS_FINE_LOCATION)
+        if (needed.isNotEmpty()) {
+            ActivityCompat.requestPermissions(this, needed.toTypedArray(), 700)
         } else {
-            android.app.AlertDialog.Builder(this)
-                .setTitle("🚨 Emergency Alert")
-                .setMessage(
-                    "Emergency contact: $number\n\n" +
-                            "Hold the FIST gesture (closed hand) " +
-                            "for 2 seconds in the camera screen " +
-                            "to send an emergency SMS with your location."
-                )
-                .setPositiveButton("OK", null)
-                .show()
+            EmergencyManager(this).triggerEmergency()
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 700) {
+            val smsOk = ContextCompat.checkSelfPermission(this, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED
+            if (smsOk) EmergencyManager(this).triggerEmergency()
+            else Toast.makeText(this, LanguageManager.translated(this, "SMS permission is required to send SOS."), Toast.LENGTH_LONG).show()
         }
     }
 

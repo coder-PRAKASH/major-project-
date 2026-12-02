@@ -13,3 +13,5 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+tools/isl_35class.parquet

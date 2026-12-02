@@ -37,17 +37,29 @@ class EmergencyManager(private val context: Context) {
     }
 
     private fun buildMessage(location: Location?): String {
+        val lang = LanguageManager.selected(context)
+        val head = when (lang) {
+            LanguageManager.HINDI -> "🚨 SILENTSPEAK आपातकालीन संदेश!"
+            LanguageManager.KANNADA -> "🚨 SILENTSPEAK ತುರ್ತು ಸಂದೇಶ!"
+            LanguageManager.TELUGU -> "🚨 SILENTSPEAK అత్యవసర సందేశం!"
+            else -> "🚨 EMERGENCY ALERT from SilentSpeak!"
+        }
+        val help = when (lang) {
+            LanguageManager.HINDI -> "तुरंत सहायता की आवश्यकता है।"
+            LanguageManager.KANNADA -> "ತಕ್ಷಣ ಸಹಾಯ ಅಗತ್ಯವಿದೆ."
+            LanguageManager.TELUGU -> "వెంటనే సహాయం అవసరం."
+            else -> "A user needs immediate help."
+        }
+        val please = when (lang) {
+            LanguageManager.HINDI -> "कृपया तुरंत सहायता करें!"
+            LanguageManager.KANNADA -> "ದಯವಿಟ್ಟು ತಕ್ಷಣ ಸಹಾಯ ಮಾಡಿ!"
+            LanguageManager.TELUGU -> "దయచేసి వెంటనే సహాయం చేయండి!"
+            else -> "Please respond immediately!"
+        }
         return if (location != null) {
-            "🚨 EMERGENCY ALERT from SilentSpeak!\n" +
-                    "A deaf/mute person needs immediate help!\n" +
-                    "Location: https://maps.google.com/?q=" +
-                    "${location.latitude},${location.longitude}\n" +
-                    "Please respond immediately!"
+            "$head\n$help\nLocation: https://maps.google.com/?q=${location.latitude},${location.longitude}\n$please"
         } else {
-            "🚨 EMERGENCY ALERT from SilentSpeak!\n" +
-                    "A deaf/mute person needs immediate help!\n" +
-                    "Location not available.\n" +
-                    "Please respond immediately!"
+            "$head\n$help\nLocation unavailable.\n$please"
         }
     }
 

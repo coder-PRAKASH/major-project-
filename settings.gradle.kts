@@ -22,5 +22,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Major1"
+rootProject.name = "SilentSpeak"
 include(":app")

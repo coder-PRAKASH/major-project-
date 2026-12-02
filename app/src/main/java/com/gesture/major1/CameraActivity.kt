@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
+import java.util.ArrayDeque
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -31,12 +32,25 @@ class CameraActivity : AppCompatActivity() {
     // Hold to confirm logic
     private var lastDetectedLabel = ""
     private var holdFrameCount = 0
-    private val HOLD_FRAMES_NEEDED = 40
+    private val HOLD_FRAMES_NEEDED = 32
+
+    // Temporal smoothing: do not let a single noisy frame change the gesture.
+    private val predictionHistory = ArrayDeque<String>()
+    private val SMOOTHING_WINDOW = 7
+    private val SMOOTHING_REQUIRED = 5
+    private val MIN_MARGIN = 12
 
     // Cooldown
     private var isCooldown = false
     private var confidenceThreshold = 60
     private var ttsSpeed = 1.0f
+    private var numberMode = false
+    private var wordMode = false
+    private lateinit var wordRepository: com.gesture.major1.ml.WordSequenceRepository
+    private lateinit var wordRecognizer: com.gesture.major1.ml.WordSequenceRecognizer
+    private val wordFrameBuffer = ArrayDeque<FloatArray>()
+    private var lastWordPrediction = ""
+    private var wordStableCount = 0
     private val COOLDOWN_MS = 2000L
 
     companion object {
@@ -47,16 +61,34 @@ class CameraActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityCameraBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        LanguageManager.localizeTree(this, binding.root)
 
         // Setup speech engine first
         speechEngine = SpeechEngine(this)
+        speechEngine.setLanguage(LanguageManager.localeFor(this))
 
         // Setup ML and settings
         setupML()
+        wordRepository = com.gesture.major1.ml.WordSequenceRepository(this)
+        wordRecognizer = com.gesture.major1.ml.WordSequenceRecognizer(wordRepository)
 
         // Back button
         binding.btnBack.setOnClickListener {
             finish()
+        }
+
+        // ISL digit 0 uses the same O-shaped handshape as the letter O.
+        // A static 21-landmark classifier cannot distinguish O from 0, so
+        // Number Mode interprets that same handshape as the digit 0.
+        binding.btnMode.setOnClickListener {
+            when {
+                !wordMode && !numberMode -> { numberMode = true; binding.btnMode.text = LanguageManager.translated(this, "🔢 Numbers") }
+                !wordMode && numberMode -> { numberMode = false; wordMode = true; binding.btnMode.text = LanguageManager.translated(this, "👐 Words") }
+                else -> { wordMode = false; numberMode = false; binding.btnMode.text = LanguageManager.translated(this, "🔤 Letters") }
+            }
+            predictionHistory.clear(); wordFrameBuffer.clear(); holdFrameCount = 0; lastDetectedLabel = ""; lastWordPrediction = ""; wordStableCount = 0
+            binding.progressHold.progress = 0; binding.progressConfidence.progress = 0; binding.tvConfidence.text = LanguageManager.translated(this, "Confidence") + ": 0%"
+            binding.tvGesture.text = LanguageManager.translated(this, when { wordMode -> "Show an ISL word"; numberMode -> "Show a number"; else -> "Show a letter" })
         }
 
         // Speak button
@@ -67,7 +99,7 @@ class CameraActivity : AppCompatActivity() {
             } else {
                 Toast.makeText(
                     this,
-                    "Nothing to speak yet",
+                    LanguageManager.translated(this, "Nothing to speak yet"),
                     Toast.LENGTH_SHORT
                 ).show()
             }
@@ -76,10 +108,14 @@ class CameraActivity : AppCompatActivity() {
         // Clear button
         binding.btnClear.setOnClickListener {
             sentenceBuffer.clear()
+            predictionHistory.clear()
+            holdFrameCount = 0
+            lastDetectedLabel = ""
+            binding.progressHold.progress = 0
             binding.tvSentence.text = ""
-            binding.tvGesture.text = "Show your hand"
+            binding.tvGesture.text = LanguageManager.translated(this, "Show your hand")
             binding.progressConfidence.progress = 0
-            binding.tvConfidence.text = "Confidence: 0%"
+            binding.tvConfidence.text = LanguageManager.translated(this, "Confidence") + ": 0%"
         }
 
         // Request permissions
@@ -138,15 +174,16 @@ class CameraActivity : AppCompatActivity() {
         gestureRepository = GestureRepository(this)
         gestureRepository.loadAllGestures()
 
-        knnClassifier = KNNClassifier(k = 5)
+        knnClassifier = KNNClassifier(k = 9)
         val samples = gestureRepository.getAllSamples()
         knnClassifier.train(samples)
 
         val count = gestureRepository.getGestureCount()
-        if (count == 0) {
-            binding.tvStatus.text = "No gestures saved yet!"
+        val trained = gestureRepository.getTrainedGestureCount()
+        if (trained == 0) {
+            binding.tvStatus.text = LanguageManager.translated(this, "No trained gestures found")
         } else {
-            binding.tvStatus.text = "$count gestures loaded"
+            binding.tvStatus.text = "$trained trained / $count " + LanguageManager.translated(this, "gestures")
         }
     }
 
@@ -166,26 +203,66 @@ class CameraActivity : AppCompatActivity() {
     private fun processLandmarks(landmarks: List<Pair<Float, Float>>) {
         if (landmarks.isEmpty()) {
             binding.skeletonOverlay.clear()
-            binding.tvGesture.text = "Show your hand"
+            binding.tvGesture.text = LanguageManager.translated(this, "Show your hand")
             binding.progressConfidence.progress = 0
-            binding.tvConfidence.text = "Confidence: 0%"
+            binding.tvConfidence.text = LanguageManager.translated(this, "Confidence") + ": 0%"
             holdFrameCount = 0
             lastDetectedLabel = ""
+            predictionHistory.clear()
+            binding.progressHold.progress = 0
             return
         }
 
         binding.skeletonOverlay.updateLandmarks(landmarks)
 
+        if (wordMode) {
+            processWordFrame(FeatureExtractor.extract(landmarks))
+            return
+        }
+
         if (knnClassifier.isEmpty()) return
 
         val features = FeatureExtractor.extract(landmarks)
-        val result = knnClassifier.predict(features)
+        val rawResult = knnClassifier.predict(features)
 
-        binding.tvGesture.text = result.label
-        binding.tvConfidence.text = "Confidence: ${result.confidence}%"
-        binding.progressConfidence.progress = result.confidence
+        // Only feed reasonably confident predictions into the temporal filter.
+        val candidateLabel = if (
+            rawResult.confidence >= confidenceThreshold &&
+            rawResult.margin >= MIN_MARGIN
+        ) {
+            rawResult.label
+        } else {
+            "?"
+        }
 
-        if (result.confidence >= 70) {
+        val modeAwareCandidate = if (numberMode && candidateLabel.equals("O", ignoreCase = true)) {
+            "0"
+        } else {
+            candidateLabel
+        }
+
+        if (modeAwareCandidate != "?") {
+            predictionHistory.addLast(modeAwareCandidate)
+            while (predictionHistory.size > SMOOTHING_WINDOW) {
+                predictionHistory.removeFirst()
+            }
+        } else {
+            // A weak frame should not instantly erase a good history, but it
+            // should stop confirmation from progressing on this frame.
+        }
+
+        val stableLabel = getStableLabel()
+        val displayResult = if (stableLabel != null) {
+            rawResult.copy(label = stableLabel)
+        } else {
+            rawResult.copy(label = if (rawResult.confidence >= confidenceThreshold) "Hold steady" else "?")
+        }
+
+        binding.tvGesture.text = LanguageManager.translate(this, displayResult.label)
+        binding.tvConfidence.text = LanguageManager.translated(this, "Confidence") + ": ${rawResult.confidence}%"
+        binding.progressConfidence.progress = rawResult.confidence
+
+        if (rawResult.confidence >= 70) {
             binding.tvConfidence.setTextColor(
                 ContextCompat.getColor(this, R.color.accent)
             )
@@ -195,8 +272,12 @@ class CameraActivity : AppCompatActivity() {
             )
         }
 
-        if (result.confidence >= confidenceThreshold) {
-            if (result.label == lastDetectedLabel) {
+        if (
+            rawResult.confidence >= confidenceThreshold &&
+            rawResult.margin >= MIN_MARGIN &&
+            stableLabel != null
+        ) {
+            if (stableLabel == lastDetectedLabel) {
                 holdFrameCount++
 
                 val holdPercent = ((holdFrameCount.toFloat() /
@@ -205,10 +286,10 @@ class CameraActivity : AppCompatActivity() {
                     holdPercent.coerceAtMost(100)
 
                 if (holdFrameCount >= HOLD_FRAMES_NEEDED && !isCooldown) {
-                    confirmGesture(result.label, result.confidence)
+                    confirmGesture(stableLabel, rawResult.confidence)
                 }
             } else {
-                lastDetectedLabel = result.label
+                lastDetectedLabel = stableLabel
                 holdFrameCount = 0
                 binding.progressHold.progress = 0
             }
@@ -217,6 +298,38 @@ class CameraActivity : AppCompatActivity() {
             lastDetectedLabel = ""
             binding.progressHold.progress = 0
         }
+    }
+
+    private fun processWordFrame(features: FloatArray) {
+        wordFrameBuffer.addLast(features)
+        while (wordFrameBuffer.size > 45) wordFrameBuffer.removeFirst()
+        if (wordFrameBuffer.size < 30) {
+            binding.tvGesture.text = LanguageManager.translated(this, "Show the word…")
+            binding.tvConfidence.text = LanguageManager.translated(this, "Recording movement") + ": ${wordFrameBuffer.size}/45"
+            return
+        }
+        val result = wordRecognizer.predict(wordFrameBuffer.toList()) ?: run {
+            binding.tvGesture.text = LanguageManager.translated(this, "Record a word first")
+            binding.tvConfidence.text = LanguageManager.translated(this, "No word samples saved")
+            return
+        }
+        binding.tvGesture.text = LanguageManager.translate(this, result.label)
+        binding.tvConfidence.text = LanguageManager.translated(this, "Word confidence") + ": ${result.confidence}%"
+        binding.progressConfidence.progress = result.confidence
+        if (result.label == lastWordPrediction) wordStableCount++ else { lastWordPrediction = result.label; wordStableCount = 0 }
+        if (wordStableCount >= 12 && result.confidence >= 60 && !isCooldown) {
+            confirmGesture(result.label, result.confidence)
+            wordStableCount = 0
+            wordFrameBuffer.clear()
+        }
+    }
+
+    private fun getStableLabel(): String? {
+        if (predictionHistory.size < SMOOTHING_REQUIRED) return null
+
+        val counts = predictionHistory.groupingBy { it }.eachCount()
+        val best = counts.maxByOrNull { it.value } ?: return null
+        return if (best.value >= SMOOTHING_REQUIRED) best.key else null
     }
 
     private fun confirmGesture(label: String, confidence: Int) {
@@ -233,12 +346,14 @@ class CameraActivity : AppCompatActivity() {
             return
         }
 
-        // Add to sentence
-        sentenceBuffer.append("$label ")
-        binding.tvSentence.text = sentenceBuffer.toString()
+        // Add translated output to the sentence. Keep the original label for analytics/history.
+        val outputLabel = LanguageManager.translate(this, label)
+        sentenceBuffer.append(outputLabel).append(" ")
+        binding.tvSentence.text = sentenceBuffer.toString().trim()
 
-        // Speak
-        speechEngine.speak(label)
+        // Speak in the selected language
+        speechEngine.setLanguage(LanguageManager.localeFor(this))
+        speechEngine.speak(outputLabel)
 
         // Flash green
         binding.tvGesture.setTextColor(
@@ -249,7 +364,7 @@ class CameraActivity : AppCompatActivity() {
         gestureRepository.saveToHistory(label, confidence)
 
         // Toast
-        Toast.makeText(this, "✅ $label", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "✅ ${LanguageManager.translate(this, label)}", Toast.LENGTH_SHORT).show()
 
         // End cooldown
         Handler(Looper.getMainLooper()).postDelayed({
@@ -274,7 +389,7 @@ class CameraActivity : AppCompatActivity() {
             } else {
                 Toast.makeText(
                     this,
-                    "Camera permission is required",
+                    LanguageManager.translated(this, "Camera permission is required"),
                     Toast.LENGTH_LONG
                 ).show()
                 finish()
@@ -287,4 +402,10 @@ class CameraActivity : AppCompatActivity() {
         if (::cameraManager.isInitialized) cameraManager.shutdown()
         speechEngine.shutdown()
     }
+
+    override fun onResume() {
+        super.onResume()
+        LanguageManager.localizeTree(this, binding.root)
+    }
+
 }

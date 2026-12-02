@@ -24,6 +24,7 @@ class ViewGesturesActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityViewGesturesBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        LanguageManager.localizeTree(this, binding.root)
 
         gestureRepository = GestureRepository(this)
         gestureRepository.loadAllGestures()
@@ -43,12 +44,12 @@ class ViewGesturesActivity : AppCompatActivity() {
             // Only allow delete for personal gestures
             if (gesture.source == "personal") {
                 AlertDialog.Builder(this)
-                    .setTitle("Delete Gesture")
+                    .setTitle(LanguageManager.translated(this, "Delete Gesture"))
                     .setMessage(
-                        "Delete '${gesture.label}'?\n" +
-                                "This cannot be undone."
+                        LanguageManager.translated(this, "Delete") + " '${LanguageManager.translate(this, gesture.label)}'?\n" +
+                                LanguageManager.translated(this, "This cannot be undone.")
                     )
-                    .setPositiveButton("Delete") { _, _ ->
+                    .setPositiveButton(LanguageManager.translated(this, "Delete")) { _, _ ->
                         gestureRepository.deleteGesture(gesture.label)
                         gestureRepository.loadAllGestures()
                         adapter.updateList(
@@ -57,16 +58,16 @@ class ViewGesturesActivity : AppCompatActivity() {
                         updateEmptyState()
                         Toast.makeText(
                             this,
-                            "Deleted ${gesture.label}",
+                            LanguageManager.translated(this, "Deleted") + " ${LanguageManager.translate(this, gesture.label)}",
                             Toast.LENGTH_SHORT
                         ).show()
                     }
-                    .setNegativeButton("Cancel", null)
+                    .setNegativeButton(LanguageManager.translated(this, "Cancel"), null)
                     .show()
             } else {
                 Toast.makeText(
                     this,
-                    "ISL default gestures cannot be deleted",
+                    LanguageManager.translated(this, "Built-in ISL catalog entries cannot be deleted. Record this sign to add its training samples."),
                     Toast.LENGTH_SHORT
                 ).show()
             }
@@ -88,6 +89,7 @@ class ViewGesturesActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        LanguageManager.localizeTree(this, binding.root)
         gestureRepository.loadAllGestures()
         adapter.updateList(gestureRepository.getAllGestures())
         updateEmptyState()
@@ -120,15 +122,16 @@ class GestureAdapter(
         val gesture = gestures[position]
 
         holder.tvLabel.text = gesture.label.take(4)
-        holder.tvName.text = gesture.label
-        holder.tvSamples.text = "${gesture.samples.size} samples"
+        holder.tvName.text = LanguageManager.translate(holder.itemView.context, gesture.label)
+        holder.tvSamples.text = LanguageManager.translated(holder.itemView.context, "${gesture.samples.size} samples")
 
-        holder.tvSource.text = when (gesture.source) {
+        holder.tvSource.text = LanguageManager.translated(holder.itemView.context, when (gesture.source) {
             "personal"    -> "PERSONAL"
             "isl_default" -> "ISL DEFAULT"
+            "isl_catalog" -> "ISL A-Z / 0-9"
             "community"   -> "COMMUNITY"
             else          -> gesture.source.uppercase()
-        }
+        })
 
         holder.tvSource.setTextColor(
             when (gesture.source) {
@@ -136,6 +139,8 @@ class GestureAdapter(
                     android.graphics.Color.parseColor("#00F5C4")
                 "isl_default" ->
                     android.graphics.Color.parseColor("#FFB547")
+                "isl_catalog" ->
+                    android.graphics.Color.parseColor("#A78BFA")
                 "community"   ->
                     android.graphics.Color.parseColor("#5B8DEF")
                 else ->

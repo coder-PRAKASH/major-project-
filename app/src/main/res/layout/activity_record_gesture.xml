@@ -84,10 +84,38 @@
                 android:letterSpacing="0.1"
                 android:layout_marginBottom="12dp"/>
 
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnWordMode"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:text="🎬 Word Video Mode"
+                android:textStyle="bold"
+                android:textColor="@color/text_primary"
+                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                app:strokeColor="@color/surface3"
+                app:cornerRadius="14dp"
+                android:layout_marginBottom="10dp"/>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="ISL alphabet / number"
+                android:textColor="@color/text_secondary"
+                android:textSize="12sp"
+                android:layout_marginBottom="6dp"/>
+
+            <Spinner
+                android:id="@+id/spinnerIslLabel"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:background="@drawable/bg_badge"
+                android:paddingHorizontal="12dp"
+                android:layout_marginBottom="12dp"/>
+
             <com.google.android.material.textfield.TextInputLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:hint="Gesture name (e.g. WATER, HELP, PAIN)"
+                android:hint="Gesture meaning / word / phrase"
                 style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox"
                 app:boxStrokeColor="@color/surface3"
                 app:hintTextColor="@color/text_secondary"

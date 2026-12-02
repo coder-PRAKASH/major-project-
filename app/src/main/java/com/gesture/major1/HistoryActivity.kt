@@ -24,6 +24,7 @@ class HistoryActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityHistoryBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        LanguageManager.localizeTree(this, binding.root)
 
         gestureRepository = GestureRepository(this)
 
@@ -41,7 +42,7 @@ class HistoryActivity : AppCompatActivity() {
         val history = gestureRepository.loadHistory()
 
         // Update count
-        binding.tvHistoryCount.text = "${history.size} recognitions"
+        binding.tvHistoryCount.text = "${history.size} " + LanguageManager.translated(this, "recognitions")
 
         if (history.isEmpty()) {
             binding.tvEmpty.visibility = View.VISIBLE
@@ -56,15 +57,21 @@ class HistoryActivity : AppCompatActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        LanguageManager.localizeTree(this, binding.root)
+        if (::gestureRepository.isInitialized) loadAndShowHistory()
+    }
+
     private fun clearHistory() {
         android.app.AlertDialog.Builder(this)
-            .setTitle("Clear History")
-            .setMessage("Are you sure you want to clear all gesture history?")
-            .setPositiveButton("Clear") { _, _ ->
+            .setTitle(LanguageManager.translated(this, "Clear History"))
+            .setMessage(LanguageManager.translated(this, "Are you sure you want to clear all gesture history?"))
+            .setPositiveButton(LanguageManager.translated(this, "Clear")) { _, _ ->
                 gestureRepository.clearHistory()
                 loadAndShowHistory()
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(LanguageManager.translated(this, "Cancel"), null)
             .show()
     }
 }
@@ -91,11 +98,12 @@ class HistoryAdapter(
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
         val entry = entries[position]
         holder.tvLabel.text = entry.label.take(4)
-        holder.tvWord.text = entry.label
+        holder.tvWord.text = LanguageManager.translate(holder.itemView.context, entry.label)
         holder.tvConfidence.text = "${entry.confidence}%"
         val sdf = SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault())
         holder.tvTime.text = sdf.format(Date(entry.timestamp))
     }
 
     override fun getItemCount() = entries.size
+
 }

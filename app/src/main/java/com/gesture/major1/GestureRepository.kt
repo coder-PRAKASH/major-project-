@@ -37,7 +37,33 @@ class GestureRepository(private val context: Context) {
         val islGestures = loadFromAssets("isl_default_gestures.json")
         allGestures.addAll(islGestures)
 
-        // 2. Load personal gestures — override ISL if same label
+        // 2. Load the static ISL alphabet + numeral catalog. These entries are
+        // intentionally empty until real landmark samples are recorded/imported.
+        // Personal recordings with the same label override the catalog entry.
+        val islCatalog = loadFromAssets("isl_static_catalog.json")
+        islCatalog.forEach { catalogGesture ->
+            if (allGestures.none { it.label.equals(catalogGesture.label, ignoreCase = true) }) {
+                allGestures.add(catalogGesture)
+            }
+        }
+
+        // 3. Load the consolidated communication gesture library.
+        val libraryGestures = loadFromAssets("gesture_library_catalog.json")
+        libraryGestures.forEach { catalogGesture ->
+            if (allGestures.none { it.label.equals(catalogGesture.label, ignoreCase = true) }) {
+                allGestures.add(catalogGesture)
+            }
+        }
+
+        // 3. If a real imported A-Z/0-9 landmark pack is later placed in assets,
+        // it is loaded here and replaces the empty catalog entries.
+        val importedGestures = loadFromAssets("isl_alphabet_numbers.json")
+        importedGestures.forEach { imported ->
+            allGestures.removeIf { it.label.equals(imported.label, ignoreCase = true) }
+            allGestures.add(imported)
+        }
+
+        // 4. Load personal gestures — override ISL if same label
         val personalGestures = loadFromFile(personalFile)
         personalGestures.forEach { personal ->
             allGestures.removeIf {
@@ -121,10 +147,12 @@ class GestureRepository(private val context: Context) {
     }
 
     fun getAllGestures() = allGestures.toList()
-    fun getISLGestures() = allGestures.filter { it.source == "isl_default" }
+    fun getISLGestures() = allGestures.filter { it.source != "personal" }
     fun getPersonalGestures() = allGestures.filter { it.source == "personal" }
     fun getGestureCount() = allGestures.size
-    fun getISLCount() = allGestures.count { it.source == "isl_default" }
+    fun getTrainedGestureCount() = allGestures.count { it.samples.isNotEmpty() }
+    fun getTotalTrainingSamples() = allGestures.sumOf { it.samples.size }
+    fun getISLCount() = allGestures.count { it.source != "personal" }
     fun getPersonalCount() = allGestures.count { it.source == "personal" }
 
     fun deleteGesture(label: String) {
